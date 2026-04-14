@@ -1,0 +1,103 @@
+import requests
+import folium
+import time
+import webbrowser
+import os
+
+# ===== 設定 =====
+URL = "https://www.busnavi-okinawa.com/top/Location/BusLocation"
+
+PARAMS = {
+    "datetime": "52",
+    "keitouSid": "ed0ad81d-cd34-43c8-95a9-b8a88cad67a7",
+    "courseGroupSid": "a57af64c-6c6f-439e-951c-46fb5ef4f804",
+    "courseSid": "AllStations",
+    "courseName": "全停留所表示"
+}
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0",
+    "Referer": "https://www.busnavi-okinawa.com/"
+}
+
+# 地図中心（那覇あたり）
+CENTER_LAT = 26.21
+CENTER_LON = 127.68
+
+# =================
+
+def get_bus_data():
+    res = requests.get(URL, params=PARAMS, headers=HEADERS)
+    res.raise_for_status()
+    return res.json()
+
+def extract_buses(data):
+    buses = []
+
+    # ▼ここはデータ構造に応じて自動対応
+    possible_keys = ["busLocations", "result", "items", "data"]
+
+    for key in possible_keys:
+        if key in data:
+            bus_list = data[key]
+            break
+    else:
+        print("⚠️ バスデータのキーが見つかりません")
+        return []
+
+    for bus in bus_list:
+        lat = None
+        lon = None
+
+        # よくあるパターンに対応
+        for lat_key in ["lat", "latitude", "Lat"]:
+            if lat_key in bus:
+                lat = bus[lat_key]
+
+        for lon_key in ["lon", "lng", "longitude", "Lon"]:
+            if lon_key in bus:
+                lon = bus[lon_key]
+
+        if lat and lon:
+            buses.append((lat, lon))
+
+    return buses
+
+def create_map(buses):
+    m = folium.Map(location=[CENTER_LAT, CENTER_LON], zoom_start=13)
+
+    for lat, lon in buses:
+        folium.Marker(
+            location=[lat, lon],
+            popup="🚌 Bus",
+            icon=folium.Icon(color="blue", icon="bus", prefix="fa")
+        ).add_to(m)
+
+    m.save("bus_map.html")
+
+def main():
+    print("🚌 バス位置トラッキング開始")
+
+    first = True
+
+    while True:
+        try:
+            data = get_bus_data()
+            buses = extract_buses(data)
+
+            print(f"取得台数: {len(buses)}")
+
+            create_map(buses)
+
+            # 初回だけブラウザで開く
+            if first:
+                webbrowser.open("file://" + os.path.realpath("bus_map.html"))
+                first = False
+
+        except Exception as e:
+            print("エラー:", e)
+
+        time.sleep(10)
+
+if __name__ == "__main__":
+    main()
